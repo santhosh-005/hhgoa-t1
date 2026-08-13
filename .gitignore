@@ -44,4 +44,7 @@ next-env.d.ts
 # Verification output
 scripts/shots/
 
-tsconfig.tsbuildinfo
+# AI agent config
+AGENTS.md
+CLAUDE.md
+.claude/

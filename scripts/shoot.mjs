@@ -163,14 +163,14 @@ try {
   await page.evaluate(() => {
     window.__intent = null;
     window.__clipboard = null;
-    window.open = () => ({
-      location: {
-        set href(value) {
-          window.__intent = value;
-        },
-      },
-      close() {},
-    });
+    window.open = (...args) => {
+      window.__openArgs = args;
+      window.__intent = args[0];
+      // Record whether the clipboard write had already completed by the time
+      // the tab was opened — copying must not be racing focus loss.
+      window.__copiedBeforeOpen = window.__clipboard !== null;
+      return { closed: false, opener: null, location: {}, close() {} };
+    };
     // Headless Chrome won't grant clipboard-write, so stand in for it and
     // record what the app actually handed over.
     Object.defineProperty(navigator, 'clipboard', {
@@ -186,12 +186,17 @@ try {
   });
 
   await click(page, 'Share to X');
-  await page.waitForFunction(() => window.__intent !== null, { timeout: 20000 });
+  await page.waitForFunction(() => window.__openArgs !== undefined, { timeout: 20000 });
 
-  const { intent, clipboard, hint } = await page.evaluate(() => ({
+  const { intent, clipboard, copiedFirst, hint, stayed, openedWith } = await page.evaluate(() => ({
     intent: window.__intent,
     clipboard: window.__clipboard,
+    copiedFirst: window.__copiedBeforeOpen,
     hint: document.querySelector('[role="status"]')?.innerText.replace(/\s+/g, ' ').trim(),
+    // The generator must still be on screen: navigating this tab to X would
+    // throw away the photo and every setting.
+    stayed: location.pathname === '/',
+    openedWith: window.__openArgs,
   }));
 
   const url = new URL(intent);
@@ -202,6 +207,14 @@ try {
   console.log(`  ${url.origin + url.pathname === 'https://x.com/intent/post' ? '✓' : '✗'} intent     ${url.origin}${url.pathname}`);
   console.log(`  ${text?.includes('#FrameInGoa') ? '✓' : '✗'} hashtag    #FrameInGoa in caption`);
   console.log(`  ${linked?.startsWith('http') ? '✓' : '✗'} site url   ${linked}`);
+  console.log(`  ${stayed ? '✓' : '✗'} stayed     generator still loaded (not navigated away)`);
+  console.log(
+    `  ${!String(openedWith?.[2] ?? '').includes('noopener') ? '✓' : '✗'} popup      ` +
+      `opened directly at the intent, no blank tab`,
+  );
+  console.log(
+    `  ${copiedFirst ? '✓' : '✗'} order      clipboard written BEFORE the tab steals focus`,
+  );
   console.log(`  ${hint?.toLowerCase().includes('paste') ? '✓' : '✗'} paste hint "${hint}"`);
 
   await page.screenshot({ path: path.join(OUT, '15-share-hint.png'), fullPage: true });

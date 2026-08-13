@@ -22,7 +22,7 @@ flanked by louvred Goan window shutters.
 
 **Team frame.** hhgoa.com's own Task #1 copy asks for something the PDF brief leaves out — *"use
 that same generator to bring your teammates into one combined frame."* Up to four builders across
-a 1600×900 canvas, same arches, same class generator.
+a 1600×900 canvas, same arched portraits, same class generator.
 
 All three come in three colourways: **Sunrise**, **Fontainhas**, **Midnight**.
 
@@ -108,13 +108,26 @@ Clipboard image writes aren't universal, so if the browser refuses, the image is
 **downloaded instead** and the instructions change to say so. Either way you end
 up holding the graphic.
 
-Two implementation details that matter:
+The panel that appears afterwards spells out the three steps, scrolls itself into
+view (on a phone it would otherwise render below the fold), and offers **Copy
+image again** — clipboards are easy to clobber between tabs.
 
-- The tab is opened synchronously inside the click, before any `await` — a popup
-  blocker eats it otherwise.
-- The `ClipboardItem` is constructed inside the gesture with a *promise* for the
-  blob. Safari requires this; it means a render that hasn't finished yet doesn't
-  cost the clipboard permission.
+Three implementation details that matter, each of which was a bug first:
+
+- **Copy before opening the tab.** Chrome requires the document to be focused
+  for `clipboard.write`. Opening the X tab first moves focus to it and the write
+  is rejected with "Document is not focused" — silently, because the rejection
+  is caught. The copy is awaited *before* anything else happens.
+- **No `noopener` on `window.open`.** Per spec, asking for it makes the call
+  return `null`. That lost the handle, left an empty tab open, and redirected the
+  *current* tab to X — taking the photo and every setting with it. The child's
+  `opener` is nulled instead: same isolation, handle kept.
+- **The tab opens straight at the intent**, after the await. Transient
+  activation is time-based (~5s in Chrome) and the copy resolves in
+  milliseconds because the PNG is kept warm, so this isn't treated as a popup.
+
+If the popup is blocked the current tab is **never** redirected — the panel
+offers an "Open X here" link instead, so nothing is lost.
 
 The caption is editable before sending. The link in the post previews with
 `public/og.jpg`, drawn by the same canvas engine as the frames.
@@ -124,9 +137,9 @@ The caption is editable before sending. The link in the post previews with
 Measured on a production build:
 
 ```
-initial load    624 KB total (502 KB script, 65 KB fonts, 28 KB CSS) · 13 requests
-FCP             188 ms
-load            272 ms
+initial load    622 KB total (498 KB script, 65 KB fonts, 28 KB CSS) · 12 requests
+FCP             148 ms
+load            200 ms
 HEIC chunk      not loaded until a HEIC is opened
 ```
 
@@ -173,7 +186,13 @@ X intent carries the caption, the site URL and the hashtag.
 ```bash
 npm run verify         # build, serve on a free port, screenshot everything
 npm run perf           # bundle weight and load timings
+npm run clipboard      # headful: proves Share to X really writes the PNG
 ```
+
+`npm run clipboard` has to run headful and focused. Headless Chrome has no
+clipboard backend, an unfocused window is refused, and granting clipboard
+permissions over CDP actually *denies* image writes — all three look exactly
+like an application bug. It grants nothing and clicks for real instead.
 
 Output lands in `scripts/shots/`. `npm run verify` also bakes `public/og.jpg` from the same canvas
 engine, so the site's own link preview can never drift from the product.
