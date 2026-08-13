@@ -8,7 +8,7 @@
  */
 
 import { canvasToBlob } from '../image';
-import { renderPass } from './pass';
+import { PASS_PHOTO, renderPass } from './pass';
 import { renderPfp } from './pfp';
 import { renderTeam } from './team';
 import { SIZES, type Config } from './types';
@@ -39,8 +39,10 @@ export function apertureWidth(config: Config) {
     return slotW * 0.82;
   }
 
-  const W = SIZES.pass.w;
-  return (W - W * 0.038 * 2) * 0.52;
+  // Derived from the renderer's own constants rather than restated, so a
+  // change to the aperture can't silently desync dragging from drawing.
+  const cardH = SIZES.pass.h - SIZES.pass.w * PASS_PHOTO.cardMargin * 2;
+  return cardH * PASS_PHOTO.heightRatio * PASS_PHOTO.aspect;
 }
 
 /** Draws `config` into `canvas`, resizing it to match the format first. */

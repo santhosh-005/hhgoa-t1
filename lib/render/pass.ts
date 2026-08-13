@@ -11,7 +11,6 @@ import { EVENT, HH, cohortSlot, passId } from '../brand';
 import {
   DISPLAY,
   MONO,
-  archPath,
   azulejoBand,
   fitFont,
   goaGlyph,
@@ -27,6 +26,19 @@ import {
 } from '../art';
 import { drawPhotoCover } from '../image';
 import { SIZES, THEMES, type Config, type Theme } from './types';
+
+/**
+ * Photo aperture geometry, exported because `apertureWidth()` has to convert
+ * drag distances through exactly the same numbers the renderer draws with.
+ */
+export const PASS_PHOTO = {
+  /** Fraction of the card's height. */
+  heightRatio: 0.34,
+  /** width / height — 0.8 is a 4:5 portrait. */
+  aspect: 0.8,
+  /** The card's inset from the canvas edge, as a fraction of canvas width. */
+  cardMargin: 0.038,
+} as const;
 
 export function renderPass(ctx: CanvasRenderingContext2D, config: Config) {
   const W = SIZES.pass.w;
@@ -44,7 +56,7 @@ export function renderPass(ctx: CanvasRenderingContext2D, config: Config) {
   // read as anything but stray marks. The landscape lives inside the card.
 
   /* ---- card ---- */
-  const M = W * 0.038;
+  const M = W * PASS_PHOTO.cardMargin;
   const cardX = M;
   const cardY = M;
   const cardW = W - M * 2;
@@ -172,26 +184,50 @@ function drawCardContents(
     accent: theme.accent2,
   });
 
+  /*
+   * Footer geometry is resolved up front because the block above it is
+   * bottom-anchored. Flowing the data strip downwards from the name meant a
+   * taller photo silently pushed it into the tagline.
+   */
+  const footStrip = config.showTiles ? stripH : H * 0.012;
+  const footH = H * 0.082;
+  const footY = H - footH - footStrip;
+
   /* ---------- portrait ---------- */
-  const photoTop = headerY + headerH + H * 0.036;
-  const archW = W * 0.52;
-  const archH = H * 0.335;
-  const archX = (W - archW) / 2;
+  // A plain rounded rectangle in portrait 4:5 — the shape a profile photo
+  // actually comes in, and the orientation a face fits.
+  // Height drives the aperture and width follows it, so the portrait ratio
+  // can't drift as the layout is tuned.
+  const photoH = H * PASS_PHOTO.heightRatio;
+  const photoW = photoH * PASS_PHOTO.aspect;
+  const photoX = (W - photoW) / 2;
+  const photoR = W * 0.022;
+  // How far the yellow plate stands proud of the photo on every side.
+  const glow = W * 0.038;
 
   /*
-   * The scene behind the arch.
+   * The scene behind the photo.
    *
    * A centred sunrise would sit entirely behind the portrait and be invisible,
-   * so instead the sun is scaled up and concentric with the arch's head: it
-   * becomes a halo the window is cut out of. The sun rises *behind the
-   * window*, which is both readable and a better picture than the sun peeking
-   * awkwardly past one edge.
+   * so the sun becomes a glow the photo is mounted on instead of a disc the
+   * photo hides.
    */
-  const sceneY = photoTop - H * 0.012;
-  const sceneH = archH + H * 0.05;
-  const sunX = archX + archW / 2;
-  const sunY = photoTop + archW / 2;
-  const sunR = archW / 2 + W * 0.052;
+  /*
+   * The scene band is sized around the plate, not the photo. Deriving the
+   * photo's position from the band instead of the other way round is what
+   * stops the glow being sliced off against the zigzag above it.
+   */
+  // Clears the zigzag rule drawn on the header's lower edge — starting the
+  // band at the header bottom sliced the rule's teeth in half.
+  const sceneY = headerY + headerH + H * 0.024;
+  const photoTop = sceneY + glow;
+  const sceneH = photoH + glow * 2 + H * 0.008;
+  const sunX = photoX + photoW / 2;
+  const sunY = photoTop + photoH / 2;
+  // A circular sun behind a rectangle only ever shows as two lobes at the
+  // sides. Instead the glow takes the frame's own shape — an off-register
+  // yellow plate behind the photo, which is a riso-printing move and reads as
+  // deliberate where the crescents read as an accident.
 
   ctx.save();
   ctx.beginPath();
@@ -204,24 +240,31 @@ function drawCardContents(
   ctx.fillStyle = sky;
   ctx.fillRect(0, sceneY, W, sceneH);
 
-  // Rays first, so the disc covers their inner ends.
+  // Rays fan out from behind the plate.
+  const rayStart = Math.hypot(photoW, photoH) / 2 + W * 0.02;
   ctx.strokeStyle = theme.accent;
   ctx.lineCap = 'round';
   ctx.lineWidth = W * 0.006;
-  ctx.globalAlpha = 0.85;
+  ctx.globalAlpha = 0.9;
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * Math.PI * 2;
-    const len = i % 2 ? W * 0.05 : W * 0.085;
+    const len = i % 2 ? W * 0.045 : W * 0.075;
     ctx.beginPath();
-    ctx.moveTo(sunX + Math.cos(a) * (sunR + W * 0.018), sunY + Math.sin(a) * (sunR + W * 0.018));
-    ctx.lineTo(sunX + Math.cos(a) * (sunR + W * 0.018 + len), sunY + Math.sin(a) * (sunR + W * 0.018 + len));
+    ctx.moveTo(sunX + Math.cos(a) * rayStart, sunY + Math.sin(a) * rayStart);
+    ctx.lineTo(sunX + Math.cos(a) * (rayStart + len), sunY + Math.sin(a) * (rayStart + len));
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
 
   ctx.fillStyle = theme.accent;
-  ctx.beginPath();
-  ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
+  roundRectPath(
+    ctx,
+    photoX - glow,
+    photoTop - glow,
+    photoW + glow * 2,
+    photoH + glow * 2,
+    photoR + glow,
+  );
   ctx.fill();
 
   // Sea below, so the card still has a horizon.
@@ -237,12 +280,13 @@ function drawCardContents(
     seed: 7,
   });
 
-  // Short enough to stand whole on the shore rather than run off the panel edge.
-  palm(ctx, W * 0.075, horizonY + sceneH * 0.1, sceneH * 0.44, { lean: 0.3, seed: 8, fronds: 7 });
-  palm(ctx, W * 0.925, horizonY + sceneH * 0.1, sceneH * 0.4, {
-    lean: 0.3,
+  // Small, and hard against the card edges: the enlarged photo plus its
+  // shutters leave only a narrow strip of sky either side.
+  palm(ctx, W * 0.05, horizonY + sceneH * 0.08, sceneH * 0.34, { lean: 0.28, seed: 8, fronds: 6 });
+  palm(ctx, W * 0.95, horizonY + sceneH * 0.08, sceneH * 0.3, {
+    lean: 0.28,
     seed: 27,
-    fronds: 7,
+    fronds: 6,
     flip: true,
   });
 
@@ -256,22 +300,29 @@ function drawCardContents(
   ctx.lineTo(W, sceneY + sceneH);
   ctx.stroke();
 
-  // The arch itself: a cream reveal, then the photo, then the frame moulding.
+  // Cream mount, then the photo, then the moulding.
   ctx.save();
-  archPath(ctx, archX - W * 0.014, photoTop - W * 0.014, archW + W * 0.028, archH + W * 0.028, W * 0.02);
+  roundRectPath(
+    ctx,
+    photoX - W * 0.014,
+    photoTop - W * 0.014,
+    photoW + W * 0.028,
+    photoH + W * 0.028,
+    photoR + W * 0.008,
+  );
   ctx.fillStyle = theme.stock;
   ctx.fill();
   ctx.restore();
 
   ctx.save();
-  archPath(ctx, archX, photoTop, archW, archH, W * 0.016);
+  roundRectPath(ctx, photoX, photoTop, photoW, photoH, photoR);
   ctx.clip();
   if (person?.photo) {
-    drawPhotoCover(ctx, person.photo, archX, photoTop, archW, archH, person.transform);
+    drawPhotoCover(ctx, person.photo, photoX, photoTop, photoW, photoH, person.transform);
   } else {
     ctx.fillStyle = theme.band;
-    ctx.fillRect(archX, photoTop, archW, archH);
-    trackedText(ctx, 'ADD PHOTO', archX + archW / 2, photoTop + archH * 0.55, {
+    ctx.fillRect(photoX, photoTop, photoW, photoH);
+    trackedText(ctx, 'ADD PHOTO', photoX + photoW / 2, photoTop + photoH * 0.55, {
       font: `600 ${W * 0.032}px ${MONO}`,
       fill: 'rgba(255,251,232,0.8)',
       tracking: W * 0.006,
@@ -281,19 +332,22 @@ function drawCardContents(
   ctx.restore();
 
   ctx.save();
-  archPath(ctx, archX, photoTop, archW, archH, W * 0.016);
+  roundRectPath(ctx, photoX, photoTop, photoW, photoH, photoR);
   ctx.strokeStyle = theme.key === 'midnight' ? HH.yellow : HH.green;
   ctx.lineWidth = W * 0.009;
   ctx.stroke();
   ctx.restore();
 
-  // Shutter slats flanking the arch — the pink-and-yellow window shutters
-  // from their agenda illustration.
-  drawShutter(ctx, archX - W * 0.075, photoTop + archH * 0.34, W * 0.052, archH * 0.5, theme.accent2, theme);
-  drawShutter(ctx, archX + archW + W * 0.023, photoTop + archH * 0.34, W * 0.052, archH * 0.5, theme.accent, theme);
+  // Louvred shutters either side — the pink-and-yellow Goan window shutters
+  // from their agenda illustration, and the last of the window motif now that
+  // the aperture itself is square.
+  const shutterH = photoH * 0.62;
+  const shutterY = photoTop + (photoH - shutterH) / 2;
+  drawShutter(ctx, photoX - W * 0.082, shutterY, W * 0.056, shutterH, theme.accent2, theme);
+  drawShutter(ctx, photoX + photoW + W * 0.026, shutterY, W * 0.056, shutterH, theme.accent, theme);
 
   /* ---------- identity block ---------- */
-  let y = sceneY + sceneH + H * 0.058;
+  let y = sceneY + sceneH + H * 0.04;
 
   // Builder class chip.
   const chipFont = `700 ${H * 0.0235}px ${MONO}`;
@@ -315,26 +369,42 @@ function drawCardContents(
     align: 'center',
   });
 
-  y += H * 0.072;
+  const chipBottom = y + chipH * 0.28;
 
   // Name — the loudest thing on the card.
   const nameMax = W - pad * 2;
+  const nameText = name.toUpperCase();
   const nameSize = fitFont(
     ctx,
-    name.toUpperCase(),
+    nameText,
     nameMax,
     (s) => `800 ${s}px ${DISPLAY}`,
-    H * 0.088,
+    H * 0.082,
     H * 0.036,
     W * 0.002,
   );
-  trackedText(ctx, name.toUpperCase(), pad, y, {
-    font: `800 ${nameSize}px ${DISPLAY}`,
+  const nameFont = `800 ${nameSize}px ${DISPLAY}`;
+
+  /*
+   * Position the name off its measured ascent, not off a guessed offset.
+   * Imbue is a tall condensed display face and a fixed step put its capitals
+   * straight through the bottom of the chip above.
+   */
+  ctx.save();
+  ctx.font = nameFont;
+  const nameMetrics = ctx.measureText(nameText);
+  const nameAscent = nameMetrics.actualBoundingBoxAscent || nameSize * 0.72;
+  const nameDescent = nameMetrics.actualBoundingBoxDescent || nameSize * 0.05;
+  ctx.restore();
+
+  y = chipBottom + H * 0.022 + nameAscent;
+  trackedText(ctx, nameText, pad, y, {
+    font: nameFont,
     fill: theme.ink,
     tracking: W * 0.002,
   });
 
-  y += H * 0.026;
+  y += nameDescent + H * 0.024;
 
   if (handle) {
     trackedText(ctx, handle.startsWith('@') ? handle : `@${handle}`, pad, y, {
@@ -347,16 +417,21 @@ function drawCardContents(
     y += H * 0.008;
   }
 
-  /* ---------- data strip ---------- */
-  y += H * 0.014;
+  /* ---------- tagline + data strip, anchored to the footer ---------- */
+  // Laid out bottom-up so the photo above can grow or shrink without ever
+  // pushing these into each other.
+  const taglineY = footY - H * 0.026;
+  const valuesY = taglineY - H * 0.058;
+  const labelsY = valuesY - H * 0.036;
+  const ruleY = labelsY - H * 0.03;
+
   ctx.strokeStyle = theme.key === 'midnight' ? 'rgba(255,251,232,0.35)' : 'rgba(11,104,57,0.3)';
   ctx.lineWidth = W * 0.0025;
   ctx.beginPath();
-  ctx.moveTo(pad, y);
-  ctx.lineTo(W - pad, y);
+  ctx.moveTo(pad, ruleY);
+  ctx.lineTo(W - pad, ruleY);
   ctx.stroke();
 
-  y += H * 0.032;
   const cols = [
     { label: 'STACK', value: role.toUpperCase() },
     { label: 'PASS', value: passId(name) },
@@ -365,7 +440,7 @@ function drawCardContents(
   const colW = (W - pad * 2) / 3;
   cols.forEach((col, i) => {
     const cxp = pad + colW * i;
-    trackedText(ctx, col.label, cxp, y, {
+    trackedText(ctx, col.label, cxp, labelsY, {
       font: `500 ${H * 0.0175}px ${MONO}`,
       fill: theme.accent2,
       tracking: W * 0.007,
@@ -379,24 +454,30 @@ function drawCardContents(
       H * 0.015,
       0,
     );
-    trackedText(ctx, col.value, cxp, y + H * 0.036, {
+    trackedText(ctx, col.value, cxp, valuesY, {
       font: `700 ${vSize}px ${MONO}`,
       fill: theme.ink,
     });
   });
 
-  /* ---------- footer ---------- */
-  const footStrip = config.showTiles ? stripH : H * 0.012;
-  const footH = H * 0.082;
-  const footY = H - footH - footStrip;
-
-  waveLines(ctx, 0, footY - H * 0.026, W, 2, {
-    gap: H * 0.014,
-    amp: H * 0.004,
-    lineWidth: W * 0.004,
-    color: theme.key === 'midnight' ? 'rgba(255,251,232,0.4)' : 'rgba(11,104,57,0.28)',
-    seed: 14,
+  // The event's line. Centred on the card stock, directly above the footer.
+  const taglineSize = fitFont(
+    ctx,
+    EVENT.tagline,
+    W - pad * 2,
+    (s) => `700 ${s}px ${MONO}`,
+    H * 0.026,
+    H * 0.016,
+    W * 0.008,
+  );
+  trackedText(ctx, EVENT.tagline, W / 2, taglineY, {
+    font: `700 ${taglineSize}px ${MONO}`,
+    fill: theme.accent2,
+    tracking: W * 0.008,
+    align: 'center',
   });
+
+  /* ---------- footer ---------- */
 
   ctx.fillStyle = theme.band;
   ctx.fillRect(0, footY, W, footH);

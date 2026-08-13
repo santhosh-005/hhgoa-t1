@@ -17,7 +17,8 @@ green sky above, sun below. Three treatments — **Sunrise**, **Azulejo** (Fonta
 
 **Format B — Builder Pass.** A 1200×1500 (4:5) event badge. Composed as an *issued* object rather
 than a poster: punched lanyard slot, perforated stub notches, a serial, and a slot number out of
-the residency's 247. The photo sits in a Goan-colonial arched window with the sun rising behind it.
+the residency's 247. The photo sits in a portrait 4:5 aperture on an off-register yellow plate — a riso-printing move —
+flanked by louvred Goan window shutters.
 
 **Team frame.** hhgoa.com's own Task #1 copy asks for something the PDF brief leaves out — *"use
 that same generator to bring your teammates into one combined frame."* Up to four builders across
@@ -49,8 +50,8 @@ not generic tropical:
 
 - **Azulejo tilework** — the Portuguese ceramic tiles that face Fontainhas, Panaji's Latin
   Quarter. Generated procedurally in the HH palette instead of the traditional cobalt.
-- **The arched window** with louvred **pink and yellow shutters**, straight off a Goan-colonial
-  house facade.
+- **Louvred pink and yellow shutters** flanking the portrait, straight off a Goan-colonial house
+  facade.
 - **Builder classes** that could only be this event: `SUSSEGAD SHIPPER`, `MANDOVI MERGE LORD`,
   `DUDHSAGAR SCHEMA DRUID`, `CHORAO LATENCY SURFER`. *Sussegad* is the Goan idea of relaxed
   contentment; the rest are rivers, islands and waterfalls.
@@ -89,29 +90,34 @@ the way in, a 1080×1920 phone portrait, and an off-centre square.
 
 ## Share to X
 
-Two paths, picked at runtime:
+Everything happens in the browser. There is no upload, no stored copy and no
+server to run.
 
-1. **Mobile — direct image attach.** `navigator.share({ files })` hands the real PNG to the X
-   composer. The export is rendered ahead of time and kept warm in a ref, because iOS only honours
-   `navigator.share` inside the user gesture — there must be nothing to await first.
-2. **Desktop — published link with a working preview.** The graphic is posted to `/api/publish`,
-   which stores it and returns a `/p/<id>` URL whose OG tags point at the stored image.
+Tapping **Share to X**:
 
-The link preview gets **its own artwork**. X crops OG images to roughly 1.91:1, so a square PFP or
-a 4:5 pass dropped straight in loses its top and bottom — a subtler version of exactly the
-"blank/default thumbnail" failure the brief warns about. Instead `renderOgCard` composes a 1200×630
-card: the finished graphic whole, sun corona behind it, event lockup beside it. The download is
-still the real format at full size.
+1. renders the finished PNG (already warm — it's generated during idle time after
+   every change),
+2. writes it to the **clipboard** as `image/png`,
+3. opens `x.com/intent/post` in a new tab, pre-filled with the caption, the
+   generator's URL and `#FrameInGoa`,
+4. tells you to paste (`⌘V` / `Ctrl+V`) into the composer.
 
-Both paths pre-fill the caption, which is editable before sending, and carry `#FrameInGoa`.
+The post therefore carries the **real image as an attachment**, not a link
+preview standing in for one — which is the outcome the brief actually asks for.
+Clipboard image writes aren't universal, so if the browser refuses, the image is
+**downloaded instead** and the instructions change to say so. Either way you end
+up holding the graphic.
 
-## Storage
+Two implementation details that matter:
 
-Two backends, chosen at runtime, no database:
+- The tab is opened synchronously inside the click, before any `await` — a popup
+  blocker eats it otherwise.
+- The `ClipboardItem` is constructed inside the gesture with a *promise* for the
+  blob. Safari requires this; it means a render that hasn't finished yet doesn't
+  cost the clipboard permission.
 
-- **Vercel Blob** when `BLOB_READ_WRITE_TOKEN` is set — the deployed path.
-- **Local filesystem** (`.data/shares/`) otherwise, so `npm run dev` works with no accounts and no
-  configuration. Serverless filesystems are per-invocation, so set the token in production.
+The caption is editable before sending. The link in the post previews with
+`public/og.jpg`, drawn by the same canvas engine as the frames.
 
 ## Performance
 
@@ -150,19 +156,19 @@ npm run build && npm run start    # production
 
 ### Deploying
 
-Push to Vercel. It works with zero configuration; add these to make sharing production-grade:
+Push to Vercel — or anywhere that serves a Next app. Every route is prerendered,
+and there is no database, no blob store and no API route to configure.
 
-| Variable | Why |
-| --- | --- |
-| `BLOB_READ_WRITE_TOKEN` | Durable share storage. Create a Blob store in the Vercel dashboard. |
-| `NEXT_PUBLIC_SITE_URL` | Canonical origin for OG tags. Falls back to `VERCEL_URL`. |
+| Variable | Optional | Why |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SITE_URL` | yes | Canonical origin for the OG tags. Falls back to `VERCEL_URL`, then localhost. |
 
 ### Verification
 
 Canvas output cannot be reviewed by reading code, so there is a harness that drives a real Chrome
 against a production build, uploads the fixtures, captures every format, colourway and ring style,
-and exercises the whole share flow end to end — including fetching the published OG image and
-asserting it returns a real JPEG.
+and exercises the share flow end to end — asserting a real PNG reaches the clipboard and that the
+X intent carries the caption, the site URL and the hashtag.
 
 ```bash
 npm run verify         # build, serve on a free port, screenshot everything
@@ -179,17 +185,13 @@ Requires Chrome; override the binary with `CHROME_PATH` if needed.
 ```
 app/
   page.tsx            the whole tool, one page
-  p/[id]/page.tsx     share landing — the OG tags that make previews work
-  api/publish/        stores a graphic, returns its link
-  i/[id]/             serves stored images (filesystem backend)
   brand-og/           renders the site's own OG image for baking
 lib/
   brand.ts            palette, event copy, builder-class generator
   art.ts              the procedural Goa art engine
   goaGlyph.ts         गोवा logotype as path data
   image.ts            decode, EXIF, subject detection, placement
-  render/             pfp · pass · team · ogcard
-  store.ts            Blob or filesystem
+  render/             pfp · pass · team · ogcard (the static brand preview)
 components/           Generator, PhotoStage (gestures), ui
 scripts/              serve · shoot (visual harness) · perf · fixtures
 ```

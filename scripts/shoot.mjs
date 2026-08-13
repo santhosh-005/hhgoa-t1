@@ -152,17 +152,17 @@ try {
   await brandPage.close();
   console.log('  ✓ public/og.jpg');
 
-  /* ---------- the real share flow ---------- */
-  // Exercises renderOgCard -> /api/publish -> /p/[id], and checks the OG tags
-  // actually point at the stored graphic. This is the requirement most likely
-  // to be quietly broken, so it gets tested rather than eyeballed.
+  /* ---------- the share flow ---------- */
+  // Sharing is entirely client-side now: render -> clipboard -> X intent, with
+  // a download fallback. This asserts the image really reaches the clipboard as
+  // a PNG and that the intent carries the caption, the site URL and the hashtag.
   console.log('\nShare flow');
   await click(page, 'PFP Frame');
-  await new Promise((r) => setTimeout(r, 400));
+  await new Promise((r) => setTimeout(r, 500));
 
-  // window.open would launch a real tab; stub it and capture the intent URL.
   await page.evaluate(() => {
     window.__intent = null;
+    window.__clipboard = null;
     window.open = () => ({
       location: {
         set href(value) {
@@ -171,44 +171,41 @@ try {
       },
       close() {},
     });
-    // Force the publish path even where the headless browser claims file share.
-    navigator.canShare = () => false;
+    // Headless Chrome won't grant clipboard-write, so stand in for it and
+    // record what the app actually handed over.
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        async write(items) {
+          const item = items[0];
+          const blob = await item.getType('image/png');
+          window.__clipboard = { type: blob.type, size: blob.size };
+        },
+      },
+    });
   });
 
   await click(page, 'Share to X');
   await page.waitForFunction(() => window.__intent !== null, { timeout: 20000 });
-  const intent = await page.evaluate(() => window.__intent);
-  const shareUrl = new URL(decodeURIComponent(new URL(intent).searchParams.get('url')));
-  console.log('  ✓ intent ->', intent.slice(0, 72) + '…');
-  console.log('  ✓ share page ->', shareUrl.pathname);
 
-  const sharePage = await browser.newPage();
-  await sharePage.goto(shareUrl.href, { waitUntil: 'networkidle0' });
-  const og = await sharePage.evaluate(() => ({
-    card: document.querySelector('meta[name="twitter:card"]')?.content,
-    image:
-      document.querySelector('meta[property="og:image"]')?.content ??
-      document.querySelector('meta[name="twitter:image"]')?.content,
-    title: document.querySelector('meta[property="og:title"]')?.content,
+  const { intent, clipboard, hint } = await page.evaluate(() => ({
+    intent: window.__intent,
+    clipboard: window.__clipboard,
+    hint: document.querySelector('[role="status"]')?.innerText.replace(/\s+/g, ' ').trim(),
   }));
-  console.log('  ✓ og:title  ', og.title);
-  console.log('  ✓ card type ', og.card);
-  console.log('  ✓ og:image  ', og.image);
 
-  const imageResponse = await sharePage.goto(og.image);
-  const bytes = (await imageResponse.buffer()).length;
-  console.log(
-    `  ${imageResponse.status() === 200 ? '✓' : '✗'} og:image fetch ${imageResponse.status()} ` +
-      `${imageResponse.headers()['content-type']} ${(bytes / 1024).toFixed(0)}KB`,
-  );
-  await writeFile(path.join(OUT, '14-og-card.jpg'), await imageResponse.buffer());
-  console.log('  ✓ 14-og-card.jpg');
+  const url = new URL(intent);
+  const text = url.searchParams.get('text');
+  const linked = url.searchParams.get('url');
 
-  await sharePage.goto(shareUrl.href, { waitUntil: 'networkidle0' });
-  await sharePage.setViewport({ width: 1100, height: 1000 });
-  await sharePage.screenshot({ path: path.join(OUT, '15-share-page.png'), fullPage: true });
-  console.log('  ✓ 15-share-page.png');
-  await sharePage.close();
+  console.log(`  ${clipboard ? '✓' : '✗'} clipboard  ${clipboard?.type} ${(clipboard?.size / 1024).toFixed(0)}KB`);
+  console.log(`  ${url.origin + url.pathname === 'https://x.com/intent/post' ? '✓' : '✗'} intent     ${url.origin}${url.pathname}`);
+  console.log(`  ${text?.includes('#FrameInGoa') ? '✓' : '✗'} hashtag    #FrameInGoa in caption`);
+  console.log(`  ${linked?.startsWith('http') ? '✓' : '✗'} site url   ${linked}`);
+  console.log(`  ${hint?.toLowerCase().includes('paste') ? '✓' : '✗'} paste hint "${hint}"`);
+
+  await page.screenshot({ path: path.join(OUT, '15-share-hint.png'), fullPage: true });
+  console.log('  ✓ 15-share-hint.png');
 
   /* ---------- mobile ---------- */
   console.log('\nMobile');
