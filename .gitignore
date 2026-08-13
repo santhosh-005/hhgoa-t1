@@ -39,3 +39,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local share store (filesystem storage backend)
+.data/
+
+# Verification output
+scripts/shots/
+
+tsconfig.tsbuildinfo

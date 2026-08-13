@@ -1,69 +1,77 @@
-import Image from "next/image";
+import { EVENT } from '@/lib/brand';
+import Generator from '@/components/Generator';
+
+/**
+ * The whole tool is one page. The brief is explicit — "no login wall, no signup
+ * gate, it needs to work in one pass" — so there is no route to get lost in and
+ * the upload control is reachable without scrolling on a phone.
+ */
+
+const STEPS = [
+  { n: '01', label: 'Drop a photo', hint: 'JPG · PNG · WebP · HEIC' },
+  { n: '02', label: 'Name your stack', hint: 'We assign your builder class' },
+  { n: '03', label: 'Post it', hint: `Download or share ${EVENT.hashtag}` },
+];
 
 export default function Home() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
+    <main id="generator">
+      {/*
+        Kept deliberately short on small screens. The brief says most people
+        arrive on a phone, so the header's job is to be recognisable and then
+        get out of the way — the canvas has to be visible without scrolling.
+      */}
+      <header className="relative overflow-hidden px-4 pt-6 pb-5 sm:px-6 sm:pt-14 sm:pb-8">
+        <div className="mx-auto max-w-6xl">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[10px] font-bold tracking-[0.2em] text-hh-cream/70 uppercase sm:text-[11px] sm:tracking-[0.24em]">
+              {EVENT.place} · {EVENT.dates}
+            </p>
+            <a
+              href="https://hhgoa.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-full border border-hh-cream/25 px-3 py-1.5 text-[10px] font-bold tracking-[0.18em] text-hh-cream/80 uppercase transition hover:border-hh-yellow hover:text-hh-yellow sm:px-4 sm:py-2"
+            >
+              hhgoa.com ↗
+            </a>
+          </div>
+
+          <h1 className="font-display mt-4 text-[clamp(2.75rem,11vw,8.5rem)] leading-[0.82] text-hh-cream sm:mt-6">
+            Frame
+            <br />
+            <span className="text-hh-yellow">in Goa</span>
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+
+          <div className="hh-zigzag mt-4 max-w-md sm:mt-6" aria-hidden />
+
+          <p className="mt-4 max-w-xl text-[13px] leading-relaxed text-hh-cream/75 sm:mt-6 sm:text-[15px]">
+            Upload one photo. Walk away with a Hacker House Goa profile frame or a Builder Pass,
+            sized for X and ready to post. No login. No signup. One pass, start to finish.
           </p>
+
+          {/* Three across even on mobile — stacked, these cards alone pushed the
+              canvas a full screen down. The hint line is desktop-only. */}
+          <ol className="mt-5 grid grid-cols-3 gap-2 sm:mt-8 sm:gap-3">
+            {STEPS.map((step) => (
+              <li
+                key={step.n}
+                className="rounded-xl border border-hh-cream/15 bg-black/15 px-2.5 py-2.5 sm:rounded-2xl sm:px-4 sm:py-3.5"
+              >
+                <p className="font-display text-lg leading-none text-hh-yellow sm:text-2xl">
+                  {step.n}
+                </p>
+                <p className="mt-1 text-[10px] leading-tight font-bold tracking-[0.04em] text-hh-cream uppercase sm:mt-1.5 sm:text-[13px]">
+                  {step.label}
+                </p>
+                <p className="mt-0.5 hidden text-[11px] text-hh-cream/50 sm:block">{step.hint}</p>
+              </li>
+            ))}
+          </ol>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+      </header>
+
+      <Generator />
+    </main>
   );
 }

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- The PFP frame in miniature: green sky, yellow sun, wave horizon. -->
+  <rect width="64" height="64" rx="14" fill="#0B6839"/>
+  <path d="M4 34h56v30H4z" fill="#FEE101"/>
+  <circle cx="32" cy="34" r="13" fill="#FEE101"/>
+  <g stroke="#FEE101" stroke-width="2.6" stroke-linecap="round">
+    <path d="M32 8v6M15 15l4 4M49 15l-4 4M6 32h6M52 32h6"/>
+  </g>
+  <path d="M4 44c6-3 10 3 16 0s10 3 16 0 10 3 16 0" stroke="#0B6839" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+  <rect x="4" y="56" width="56" height="4" fill="#FF0080"/>
+</svg>
